@@ -16,6 +16,8 @@ OUT=${OUT:-/out}
 FDROIDSERVER_COMMIT=a35fdfddd9c66823987a410566a6101186e39c84
 # fdroiddata's srclibs the recipe names (srclibs:), from a pinned fdroiddata commit, SHA-256 checked.
 FDROIDDATA_COMMIT=7a03a6faabd90cd31b2931438ac030ae60c5d8b2
+# fdroiddata's config/antiFeatures.yml at that commit (fdroid lint checks the recipe's AntiFeatures: against it).
+ANTIFEATURES_SHA256=4ecbabf0e00c3a3ba442d0af001edbb7456bd57171a3e32ed3684080785dd1a8
 declare -A SRCLIB_SHA256=(
   [esbuild]=bf4763068e614bdf727c0f963269479283826bf497fc61370dc7edb629eb6b2e
 )
@@ -66,6 +68,12 @@ sed -e "s|^Repo: .*|Repo: $REPO_URL|" \
     -e "s|^CurrentVersionCode: .*|CurrentVersionCode: $code|" \
     "$SRC/docs/fdroid/org.skepi.app.yml" > "$recipe"
 printf 'Reading: {}\nScience & Education: {}\n' > "$home_vagrant/config/categories.yml"
+# Without its icon: lines: fdroidserver copies each icon from config/, which lint and build do not need.
+curl -fsSL -o "$home_vagrant/antiFeatures.full.yml" \
+  "https://gitlab.com/fdroid/fdroiddata/-/raw/$FDROIDDATA_COMMIT/config/antiFeatures.yml"
+echo "$ANTIFEATURES_SHA256  $home_vagrant/antiFeatures.full.yml" | sha256sum -c -
+sed -e '/^  icon:/d' "$home_vagrant/antiFeatures.full.yml" > "$home_vagrant/config/antiFeatures.yml"
+rm "$home_vagrant/antiFeatures.full.yml"
 printf -- '---\nrefresh_scanner: true\n' > "$home_vagrant/config.yml"
 cp "$recipe" "$OUT/org.skepi.app.ci.yml"
 cat "$recipe"
@@ -84,7 +92,7 @@ fdroid() {
 meta="$home_vagrant/meta-check"
 mkdir -p "$meta/metadata" "$meta/config"
 cp "$SRC/docs/fdroid/org.skepi.app.yml" "$meta/metadata/"
-cp "$home_vagrant/config/categories.yml" "$meta/config/"
+cp "$home_vagrant/config/categories.yml" "$home_vagrant/config/antiFeatures.yml" "$meta/config/"
 cp -r "$home_vagrant/srclibs" "$meta/"
 printf -- '---\n' > "$meta/config.yml"
 git -C "$meta" init -q
@@ -125,6 +133,15 @@ grep -q 'Removing .* at node_modules/@esbuild/linux-x64/bin/esbuild' "$OUT/fdroi
   { echo "scandelete did not remove node_modules/@esbuild/linux-x64/bin/esbuild"; exit 1; }
 if grep -q 'Ignoring binary at node_modules/@esbuild' "$OUT/fdroid-build.log"; then
   echo "the prebuilt esbuild is still scanignored"; exit 1
+fi
+# react-native-worklets' prebuilt OXC plugin (plugin-oxc/*.node) is only a scanner warning, which scandelete
+# never removes (warnproblem checks scanignore only); the recipe's rm: deletes it before the scan.
+# babel-preset-expo loads the JS Babel plugin (react-native-worklets/plugin), so the build does not need it.
+# fdroiddata review of MR 53588, 2026-11-27.
+grep -q 'Removing node_modules/react-native-worklets/plugin-oxc/worklets-oxc-plugin.linux-x64.node' "$OUT/fdroid-build.log" ||
+  { echo "rm: did not remove the prebuilt worklets OXC plugin"; exit 1; }
+if grep -q 'WARNING: Found .* at node_modules/react-native-worklets/plugin-oxc/' "$OUT/fdroid-build.log"; then
+  echo "the scanner still flags react-native-worklets/plugin-oxc"; exit 1
 fi
 # fdroid scanner on the unsigned APK, as F-Droid runs it on built APKs. `fdroid build --on-server`
 # uninstalls sudo at the end; fdroiddata's CI reinstalls it the same way.

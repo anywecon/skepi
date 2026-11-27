@@ -85,6 +85,12 @@ upstream-signed APK:
   Native and Expo request a JDK 17 toolchain). Node 24 comes from forky (`sudo:`), pnpm 10.33.0 from npm.
 - `scandelete: node_modules` deletes the prebuilt files the scanner flags there (unused Expo
   `local-maven-repo` AARs, CLI binaries, iOS archives); the build uses none of them.
+- `rm` deletes `react-native-worklets/plugin-oxc/*.node` (prebuilt OXC Babel plugin binaries). The scanner
+  reports them as a warning ("executable binary, possibly code"), and `scandelete` never removes warnings, so
+  they are removed before the scan instead. The build does not use them: `babel-preset-expo` loads the JS
+  plugin `react-native-worklets/plugin`; only `react-native-worklets/plugin-oxc` loads the binaries, and
+  nothing in the build requires it. The `fdroid-build` CI job checks the removal, and its APK is
+  byte-identical to android-repro's, built with the files present.
 - `scanignore` covers what the build runs or reads: `hermes-compiler` (React Native's Hermes bytecode
   compiler, part of the standard RN build), and four Gradle files that the scanner flags for
   `unknown maven repo` lines only.

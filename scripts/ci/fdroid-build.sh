@@ -138,10 +138,11 @@ fi
 # never removes (warnproblem checks scanignore only); the recipe's rm: deletes it before the scan.
 # babel-preset-expo loads the JS Babel plugin (react-native-worklets/plugin), so the build does not need it.
 # fdroiddata review of MR 53588, 2026-11-27.
-grep -q 'Removing node_modules/react-native-worklets/plugin-oxc/worklets-oxc-plugin.linux-x64.node' "$OUT/fdroid-build.log" ||
+grep -q -F 'Removing node_modules/react-native-worklets/plugin-oxc/worklets-oxc-plugin.linux-x64.node' "$OUT/fdroid-build.log" ||
   { echo "rm: did not remove the prebuilt worklets OXC plugin"; exit 1; }
-if grep -q 'WARNING: Found .* at node_modules/react-native-worklets/plugin-oxc/' "$OUT/fdroid-build.log"; then
-  echo "the scanner still flags react-native-worklets/plugin-oxc"; exit 1
+# Scanner warnings are not build errors but fdroiddata reviewers ask about each one: none may be left.
+if grep -F 'WARNING: Found ' "$OUT/fdroid-build.log"; then
+  echo "the source scanner reported warnings (above)"; exit 1
 fi
 # fdroid scanner on the unsigned APK, as F-Droid runs it on built APKs. `fdroid build --on-server`
 # uninstalls sudo at the end; fdroiddata's CI reinstalls it the same way.

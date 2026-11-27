@@ -90,7 +90,9 @@ upstream-signed APK:
   they are removed before the scan instead. The build does not use them: `babel-preset-expo` loads the JS
   plugin `react-native-worklets/plugin`; only `react-native-worklets/plugin-oxc` loads the binaries, and
   nothing in the build requires it. The `fdroid-build` CI job checks the removal, and its APK is
-  byte-identical to android-repro's, built with the files present.
+  byte-identical to android-repro's, built with the files present. `checkupdates` copies `rm:` into new
+  builds and fdroidserver fails on a glob that matches nothing: when a react-native-worklets update drops or
+  renames `plugin-oxc/*.node`, change the recipe in the same release (fdroid-build fails first).
 - `scanignore` covers what the build runs or reads: `hermes-compiler` (React Native's Hermes bytecode
   compiler, part of the standard RN build), and four Gradle files that the scanner flags for
   `unknown maven repo` lines only.

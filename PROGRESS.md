@@ -1,6 +1,36 @@
-**Current:** v0.2.3-preview published 2026-11-10; `main` pushed with the Control Room review: test-mirror certificates generated on demand (untracked) + private-key guard, Expo SDK 58 (expo 58.0.24, RN 0.88.1, llama.rn iOS patch), import-fixture fix for the mirror E2E; CI and android-repro green on `a911874`
-**Next step:** soupsieve bump (own commit, full rag-eval/parity); drop the llama.rn patch once 0.13.0 stable is 7 days old.
-**Last session:** 2026-11-19 — mirror E2E green on the S23 (countries, download after the import-fixture fix); SDK 58 CI breaks fixed (stale mobile notices, llama.rn `RCTCxxBridge` on RN 0.88); CI green (ios-build after a rerun of the known flaky Swift sealing control), android-repro a = b = fdroid-build `00f0fe45…1ecf`; pushed
+**Current:** F-Droid MR 53588 tester review (2026-11-27): anti-feature and worklets OXC binary fixed and pushed (`d3e80a0`); launcher icon open (needs a SKEPI icon design)
+**Next step:** owner: update MR 53588 (recipe + text from `docs/fdroid/`), reply to the reviewer, decide the SKEPI icon design; then soupsieve bump, llama.rn patch drop once 0.13.0 stable is 7 days old.
+**Last session:** 2026-11-28 — NonFreeAssets anti-feature, `rm:` of worklets `plugin-oxc/*.node`; CI green, android-repro a = b = fdroid-build `00f0fe45…1ecf` on HEAD, v0.2.3 dispatch = published `4a86b9af…5698`; pushed
+
+
+## F-Droid MR 53588 tester review 2026-11-27 (`5fb7239`, `d3e80a0`, pushed; no release, no tag)
+Done:
+- `AntiFeatures: NonFreeAssets` (en-US: IFRC Guidelines 2025 quote). Format from `fdroid rewritemeta` with
+  fdroidserver `a35fdfdd` + ruamel.yaml 0.18.10 (trixie; 0.19 wraps differently); `fdroid lint` clean.
+  `scripts/ci/fdroid-build.sh` now lints against fdroiddata's `config/antiFeatures.yml` (pinned, SHA-256, icon
+  lines dropped); without it lint rejects any anti-feature.
+- `node_modules/react-native-worklets/plugin-oxc/worklets-oxc-plugin.linux-x64.node`: unused (babel-preset-expo
+  loads the JS plugin `react-native-worklets/plugin`; nothing requires `plugin-oxc`). The scanner reports it as a
+  warning ("executable binary, possibly code"), and warnings never go through `scandelete` (`warnproblem` checks
+  scanignore only), so a scandelete entry cannot remove it and would fail as "Unused scandelete path". Recipe:
+  `rm: node_modules/react-native-worklets/plugin-oxc/*.node` (after init). fdroid-build.sh fails if rm: did not
+  remove it or on any "WARNING: Found" line. `checkupdates` copies rm: into new builds: a worklets update that
+  drops the files breaks the glob (noted in `docs/fdroid/merge-request.md`).
+
+Verified:
+- pnpm verify `--force` 50/50; code-reviewer: no MUST-FIX (both SHOULD-FIX applied); gitleaks clean.
+- Local clean clone of `5fb7239` without the `.node` files and with an empty Metro cache: unsigned preview release
+  `2a2b8760…625e`, byte-identical to the local `a911874` build with them; debug build with bundled JS OK.
+- CI run 46148114208 on `d3e80a0`: android-repro a = b = fdroid-build `00f0fe45e6fde80c984c13eb18a80db6cae73d21b7a90a9e77dbf8eb61201ecf`
+  (same as `a911874`), rm: removed all six `.node` files, 0 scanner warnings. CI run 46148114253 green.
+- Dispatch 46148119141 at `1e5f54c` (v0.2.3) with the new recipe: android-repro = fdroid-build =
+  `4a86b9af06bf8b646ff1bbbc57b77bc8d22ecff61eaaebff3c110c095e655698` = published unsigned (run 42752077871).
+- S23 Maestro skipped on the owner's decision (app bytes unchanged).
+
+Open:
+- Launcher icon: needs a SKEPI icon design; desktop icons (`apps/desktop/src-tauri/icons`) are the Expo
+  template too. No SKEPI mark exists (`anywecon-media/brand` has only the anywecon placeholder "A").
+- Item 4 of the review: waiting time only.
 
 
 ## Control Room review 2026-11-18: test-mirror certificates and Expo SDK 58 (not pushed, no release, no tag)

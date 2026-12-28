@@ -6,8 +6,8 @@
 # Phase 3b-0: the Apple jobs on GitHub's macOS runners (no Mac, no signing): ios-build (Simulator Release
 # build, Swift unit tests, bundle scan, link checks; on its path filter), ios-e2e (the ad-hoc signed
 # Simulator copy built by ios-build, Maestro flows, retrieval parity with the stored S23/desktop/eval runs;
-# nightly on main, on workflow_dispatch and on pull requests labelled "ios-e2e") and desktop-macos (Rust
-# gates, unsigned Tauri build with Metal, egress check). The nightly run starts the Apple jobs only.
+# weekly on main, on workflow_dispatch and on pull requests labelled "ios-e2e") and desktop-macos (Rust
+# gates, unsigned Tauri build with Metal, egress check). The weekly run starts the Apple jobs only.
 # Actions are pinned to commit SHAs (supply chain, docs/architecture.md).
 name: CI
 
@@ -18,8 +18,9 @@ on:
     # labeled: adding the "ios-e2e" label starts the iOS E2E job on the pull request.
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    # Nightly on the default branch (main): Apple jobs only.
-    - cron: '23 2 * * *'
+    # Weekly (Sunday) on the default branch (main): Apple jobs only. Not nightly: hosted macOS runners are
+    # often short on weekdays, and a job that gets no runner within 15 minutes is cancelled and fails the run.
+    - cron: '23 2 * * 0'
   workflow_dispatch:
     inputs:
       cold:
@@ -59,7 +60,7 @@ jobs:
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           E2E_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ios-e2e') }}
         run: |
-          # iOS E2E (Maestro + retrieval parity): nightly, on demand, and on pull requests labelled "ios-e2e"
+          # iOS E2E (Maestro + retrieval parity): weekly, on demand, and on pull requests labelled "ios-e2e"
           # (which also forces ios-build, whose Simulator apps it installs).
           ios_e2e=false
           if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ] || [ "$E2E_LABEL" = true ]; then ios_e2e=true; fi
@@ -68,7 +69,7 @@ jobs:
           IOS_PATHS='^(apps/mobile/(app\.json|package\.json|metro\.config\.js|plugins/)|apps/mobile/ios/|modules/|native/kiwix/|e2e/ios/|packages/emergency-cards/|tools/(cards-source-check|release-guards)/|catalog/|pnpm-lock\.yaml$|(.*/)?Podfile(\.lock)?$|\.github/workflows/ci\.yml$)'
           MACOS_PATHS='^(crates/|apps/desktop/|native/kiwix/|Cargo\.(toml|lock)$|\.cargo/|rustfmt\.toml$|packages/emergency-cards/|tools/release-guards/|catalog/|\.github/workflows/ci\.yml$)'
           if [ "$EVENT" = schedule ]; then
-            echo "nightly: Apple jobs only"; echo "code=false" >> "$GITHUB_OUTPUT"; echo "ios=true" >> "$GITHUB_OUTPUT"; echo "macos=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "weekly: Apple jobs only"; echo "code=false" >> "$GITHUB_OUTPUT"; echo "ios=true" >> "$GITHUB_OUTPUT"; echo "macos=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [ "$EVENT" = workflow_dispatch ]; then
             echo "manual run: every job"; echo "code=true" >> "$GITHUB_OUTPUT"; echo "ios=true" >> "$GITHUB_OUTPUT"; echo "macos=true" >> "$GITHUB_OUTPUT"; exit 0
@@ -688,6 +689,9 @@ jobs:
       SKEPI_CACHE_DIR: ${{ github.workspace }}/.cache/skepi
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       FEATURES: desktop-core/metal,skepi-desktop/metal
+      # llama.cpp's vendored cpp-httplib looks for Homebrew's OpenSSL; the app never uses it, and a runner image
+      # update that moves OpenSSL breaks a cached CMake tree. llama-cpp-sys-2 passes CMAKE_* on to CMake.
+      CMAKE_DISABLE_FIND_PACKAGE_OpenSSL: 'ON'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -705,7 +709,8 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           # v2: the v1 cache was saved by a run that stopped at clippy, and a full key hit is never re-saved.
-          key: llama-cpp-sys-2-0.1.159-metal-v2-${{ hashFiles('native/kiwix/corekiwix.lock.json') }}
+          # v3: the v2 cache fails to configure against the OpenSSL of runner images from 2026-12-07 on.
+          key: llama-cpp-sys-2-0.1.159-metal-v3-${{ hashFiles('native/kiwix/corekiwix.lock.json') }}
           cache-on-failure: 'true'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
